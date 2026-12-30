@@ -30,21 +30,32 @@ function cmd.problems(options)
     picker.question(p, options)
 end
 
----@param cb? function
-function cmd.cookie_prompt(cb)
-    local cookie = require("leetcode.cache.cookie")
+---@param value string|nil
+---@param key string
+---@return string
+local function sanitize_cookie_value(value, key)
+    local v = vim.trim(value or "")
+    v = v:gsub(";+$", "")
+    v = v:gsub("^" .. key .. "%s*[=:]%s*", "")
+    v = v:gsub('^"(.*)"$', "%1")
+    v = v:gsub("^'(.*)'$", "%1")
+    return vim.trim(v)
+end
 
+---@param title string
+---@param on_submit fun(value: string)
+local function prompt_input(title, on_submit)
     local popup_options = {
         relative = "editor",
         position = {
             row = "50%",
             col = "50%",
         },
-        size = 40,
+        size = 50,
         border = {
             style = "rounded",
             text = {
-                top = (" %s "):format(t("Enter cookie")),
+                top = (" %s "):format(title),
                 top_align = "left",
             },
         },
@@ -56,18 +67,7 @@ function cmd.cookie_prompt(cb)
     local NuiInput = require("nui.input")
     local input = NuiInput(popup_options, {
         prompt = " 󰆘 ",
-        on_submit = function(value)
-            local err = cookie.set(value)
-
-            if not err then
-                log.info("Sign-in successful")
-                cmd.start_user_session()
-            else
-                log.error("Sign-in failed: " .. err)
-            end
-
-            pcall(cb, not err and true or false)
-        end,
+        on_submit = on_submit,
     })
 
     input:mount()
@@ -78,6 +78,43 @@ function cmd.cookie_prompt(cb)
     end)
     input:on(event.BufLeave, function()
         input:unmount()
+    end)
+end
+
+---@param cb? function
+function cmd.cookie_prompt(cb)
+    local cookie = require("leetcode.cache.cookie")
+
+    prompt_input(t("Enter LEETCODE_SESSION"), function(session_raw)
+        local session = sanitize_cookie_value(session_raw, "LEETCODE_SESSION")
+        if session == "" then
+            log.error("Sign-in failed: LEETCODE_SESSION cannot be empty")
+            pcall(cb, false)
+            return
+        end
+
+        vim.schedule(function()
+            prompt_input(t("Enter csrftoken"), function(csrf_raw)
+                local csrf = sanitize_cookie_value(csrf_raw, "csrftoken")
+                if csrf == "" then
+                    log.error("Sign-in failed: csrftoken cannot be empty")
+                    pcall(cb, false)
+                    return
+                end
+
+                local value = ("csrftoken=%s; LEETCODE_SESSION=%s"):format(csrf, session)
+                local err = cookie.set(value)
+
+                if not err then
+                    log.info("Sign-in successful")
+                    cmd.start_user_session()
+                else
+                    log.error("Sign-in failed: " .. err)
+                end
+
+                pcall(cb, not err and true or false)
+            end)
+        end)
     end)
 end
 
