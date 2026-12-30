@@ -113,6 +113,9 @@ function Menu:set_page(name)
 
     local ok, page = pcall(require, "leetcode-ui.group.page." .. name)
     if ok then
+        if type(page) == "function" then
+            page = page()
+        end
         self:replace({ page })
     else
         log.error(page)

@@ -27,6 +27,8 @@
 ---@alias lc-menu.page
 ---| "menu"
 ---| "problems"
+---| "lists"
+---| "list_detail"
 ---| "stats"
 ---| "cookie"
 ---| "cache"

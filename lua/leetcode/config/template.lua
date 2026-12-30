@@ -137,6 +137,9 @@ local M = {
 
     ---@type boolean
     image_support = false,
+
+    ---@type lc.StudyList[]
+    lists = {},
 }
 
 return M

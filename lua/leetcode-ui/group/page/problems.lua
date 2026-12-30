@@ -21,6 +21,15 @@ local list = Button("List", {
     on_press = cmd.problems,
 })
 
+local study_lists = Button("Study Lists", {
+    icon = "󱉟",
+    sc = "l",
+    on_press = function()
+        cmd.set_menu_page("lists")
+    end,
+    expandable = true,
+})
+
 local random = Button("Random", {
     icon = "",
     sc = "r",
@@ -37,6 +46,7 @@ local back = BackButton("menu")
 
 page:insert(Buttons({
     list,
+    study_lists,
     random,
     daily,
     back,

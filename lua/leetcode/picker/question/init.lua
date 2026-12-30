@@ -28,8 +28,11 @@ function P.filter(items, opts)
         end
 
         local status_flag = true
-        if opts.status and not vim.tbl_contains(opts.status, q.status) then
-            status_flag = false
+        if opts.status then
+            local q_status = (q.status == nil or q.status == vim.NIL or q.status == "") and "todo" or q.status
+            if not vim.tbl_contains(opts.status, q_status) then
+                status_flag = false
+            end
         end
 
         return diff_flag and status_flag
@@ -68,6 +71,11 @@ local function display_question(question)
     local title = { utils.translate(question.title, question.title_cn) }
     local ac_rate = { ("(%.1f%%)"):format(question.ac_rate), "leetcode_ref" }
 
+    if question._category then
+        local cat = { ("[%s]"):format(question._category), "leetcode_alt" }
+        return unpack({ index, title, ac_rate, cat })
+    end
+
     return unpack({ index, title, ac_rate })
 end
 
@@ -81,11 +89,13 @@ end
 
 ---@param item lc.cache.Question
 function P.ordinal(item)
-    return ("%s. %s %s %s"):format(
+    local extra = item._category and (" " .. item._category) or ""
+    return ("%s. %s %s %s%s"):format(
         tostring(item.frontend_id),
         item.title,
         item.title_cn,
-        item.title_slug
+        item.title_slug,
+        extra
     )
 end
 

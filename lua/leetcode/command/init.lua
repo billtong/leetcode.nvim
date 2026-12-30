@@ -30,6 +30,88 @@ function cmd.problems(options)
     picker.question(p, options)
 end
 
+function cmd.study_lists_menu()
+    require("leetcode.utils").auth_guard()
+
+    cmd.menu()
+    cmd.set_menu_page("lists")
+end
+
+---@param list_id string
+function cmd.study_list_menu(list_id)
+    require("leetcode.utils").auth_guard()
+
+    local lists = require("leetcode.lists")
+    if not lists.get(list_id) then
+        return log.error(("Study list `%s` not found"):format(list_id))
+    end
+
+    _Lc_state.active_list = list_id
+    cmd.menu()
+    cmd.set_menu_page("list_detail")
+end
+
+---@param list_id string
+---@param options? table<string, string[]>
+function cmd.study_list_problems(list_id, options)
+    require("leetcode.utils").auth_guard()
+
+    local lists = require("leetcode.lists")
+    local spec = lists.get(list_id)
+    if not spec then
+        return log.error(("Study list `%s` not found"):format(list_id))
+    end
+
+    local opts = options or {}
+    local p = require("leetcode.cache.problemlist").get()
+    local items = lists.resolve(spec, p, opts.category)
+    if vim.tbl_isempty(items) then
+        return log.warn(("No problems found for study list `%s`"):format(spec.name))
+    end
+
+    local picker_opts = {}
+    for k, v in pairs(opts) do
+        if k ~= "category" then
+            picker_opts[k] = v
+        end
+    end
+
+    local picker = require("leetcode.picker")
+    picker.question(items, picker_opts)
+end
+
+---@param list_id string
+---@param options? table<string, string[]>
+function cmd.study_list_random(list_id, options)
+    require("leetcode.utils").auth_guard()
+
+    local lists = require("leetcode.lists")
+    local spec = lists.get(list_id)
+    if not spec then
+        return log.error(("Study list `%s` not found"):format(list_id))
+    end
+
+    local opts = options or {}
+    local p = require("leetcode.cache.problemlist").get()
+    local items = lists.resolve(spec, p, opts.category)
+
+    local picker_opts = {}
+    for k, v in pairs(opts) do
+        if k ~= "category" then
+            picker_opts[k] = v
+        end
+    end
+
+    local question_picker = require("leetcode.picker.question")
+    items = question_picker.filter(items, picker_opts)
+    if vim.tbl_isempty(items) then
+        return log.warn(("No matching problems found in `%s`"):format(spec.name))
+    end
+
+    local choice = items[math.random(#items)]
+    question_picker.select(choice)
+end
+
 ---@param value string|nil
 ---@param key string
 ---@return string
@@ -554,11 +636,51 @@ local function cmds_keys(tbl)
     end, vim.tbl_keys(tbl))
 end
 
+local function build_lists_commands()
+    local lists = require("leetcode.lists")
+    local tree = {
+        cmd.study_lists_menu,
+    }
+
+    for _, spec in ipairs(lists.get_all()) do
+        local list_args = {
+            difficulty = arguments.list.difficulty,
+            status = arguments.list.status,
+            category = lists.category_slugs(spec),
+        }
+
+        tree[spec.id] = {
+            function()
+                cmd.study_list_menu(spec.id)
+            end,
+            list = {
+                function(options)
+                    cmd.study_list_problems(spec.id, options)
+                end,
+                _args = list_args,
+            },
+            random = {
+                function(options)
+                    cmd.study_list_random(spec.id, options)
+                end,
+                _args = list_args,
+            },
+        }
+    end
+
+    return tree
+end
+
+function cmd.refresh_lists_commands()
+    cmd.commands.lists = build_lists_commands()
+end
+
 ---@param _ string
 ---@param line string
 ---
 ---@return string[]
 function cmd.complete(_, line)
+    cmd.refresh_lists_commands()
     local args, options = cmd.parse(line:gsub("Leet%s", ""))
     return cmd.rec_complete(args, options, cmd.commands)
 end
@@ -603,6 +725,7 @@ function cmd.rec_complete(args, options, cmds)
 end
 
 function cmd.exec(args)
+    cmd.refresh_lists_commands()
     local cmds = cmd.commands
 
     local options = vim.empty_dict()
@@ -626,6 +749,7 @@ function cmd.exec(args)
 end
 
 function cmd.setup()
+    cmd.refresh_lists_commands()
     api.nvim_create_user_command("Leet", cmd.exec, {
         bar = true,
         bang = true,
